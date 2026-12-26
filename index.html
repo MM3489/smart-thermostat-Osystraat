@@ -14,8 +14,12 @@
 <meta name="theme-color" content="#17121b" media="(prefers-color-scheme: dark)">
 <link rel="apple-touch-icon" href="icoon.png">
 <link rel="icon" href="icoon.png">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Albert+Sans:wght@300;400;500;600&display=swap">
+<link rel="manifest" href="manifest.webmanifest">
 <link rel="stylesheet" href="stijl.css">
+<script>
+  /* Meteen de gekozen stand (licht of donker) zetten, zodat het scherm niet even in de verkeerde kleur flitst. */
+  try { const u = JSON.parse(localStorage.getItem('stook-uitzicht')); if (u) document.documentElement.dataset.theme = u; } catch {}
+</script>
 </head>
 <body>
 
@@ -118,6 +122,7 @@
 
 <script src="logica.js"></script>
 <script src="toestel.js"></script>
+<script src="weer.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

@@ -20,9 +20,14 @@ let gasprijs = haal('gasprijs') || 0.10;        // euro per kWh
 let verbruik = haal('verbruik');                // [["2026-11", kWh, euro], ...]
 let eenheid = 'kwh', gekozenMaand = null, gekozenDag = dagVan(Date.now()), scherm = 'nu';
 let toestel;
+let buiten = haal('buiten');                    // { t, tijd, naam } van het KMI, zie weer.js
+let uitzicht = haal('uitzicht');                // 'light', 'dark' of null = volgt je iPhone
 
 /* In de voorvertoning op claude.ai mag een pagina niet met een broker praten. */
 const inVoorbeeld = !!window.claude || /claude/.test(location.hostname);
+
+/* Vraag je iPhone om de instellingen nooit zelf op te ruimen (alleen als de app op je beginscherm staat). */
+if (navigator.standalone) navigator.storage?.persist?.().catch(() => {});
 
 function startToestel() {
   toestel?.stop();
@@ -123,7 +128,7 @@ function tekenNu() {
   const s = toestel.status, nu = toestel.nu(), r = bepaalDoel(wens, nu, meting()), doel = sleep ?? r.doel;
   const demo = toestel.soort === 'demo';
   const staat = demo ? (toestel.snelheid > 1 ? `Demo, ${klok(nu)}` : 'Demo') : !toestel.verbonden ? 'Verbinden…' : toestel.online ? 'Verbonden' : 'ESP offline';
-  $('bron').textContent = staat + (s.buiten !== null ? `, buiten ${graad(s.buiten, 0)}` : '');
+  $('bron').textContent = staat + (versBuiten() ? `, buiten ${graad(buiten.t, 0)}` : '');
   if (scherm !== 'nu') return;
 
   $('kamer').textContent = s.t === null ? '--' : graad(s.t);
@@ -473,6 +478,11 @@ function tekenInstellingen() {
     <h2>Aanwezigheid</h2>
     ${teller('wacht', 'Wachten voor het zakt', 'Zo koelt het niet af als je even naar de winkel gaat', 0, `${o.wacht} min`)}
     <form id="namen">${wens.personen.map((p, i) => `<label for="naam${i}">Naam ${i + 1}</label><input class="veldinvoer" id="naam${i}" maxlength="16" value="${veilig(p.naam)}" required>`).join('')}<button class="knop">Namen bewaren</button></form>
+    <h2>Uitzicht</h2>
+    <div class="keuze uitzicht">${[['', 'Zoals iPhone'], ['light', 'Licht'], ['dark', 'Donker']].map(([k, t]) => `<button data-uitzicht="${k}" aria-pressed="${k === (uitzicht || '')}">${t}</button>`).join('')}</div>
+    <h2>Buitentemperatuur</h2>
+    <p>${versBuiten() ? `${graad(buiten.t)} om ${klok(buiten.tijd)}` : inVoorbeeld ? 'Niet beschikbaar in deze voorvertoning.' : 'Nu geen verse meting.'}</p>
+    <p class="klein">${versBuiten() ? `Gemeten door het KMI in ${veilig(buiten.naam)}.` : 'De app gebruikt de metingen van het KMI.'}</p>
     <h2>Gas</h2>
     ${teller('gasprijs', 'Gasprijs per kWh', 'Kijk op je laatste factuur', 0, '€ ' + getal(gasprijs, 2))}
     <div class="rij"><button class="knop" data-inladen>Maandcijfers inladen</button>${haal('verbruik') ? '<button class="knop" data-wisverbruik>Ingeladen cijfers wissen</button>' : ''}</div>
@@ -545,6 +555,7 @@ document.addEventListener('click', e => {
   else if ('inladen' in d) $('bestand').click();
   else if ('wisverbruik' in d) { try { localStorage.removeItem('stook-verbruik'); } catch {} verbruik = null; meld('Cijfers gewist'); tekenInstellingen(); }
   else if ('ontkoppel' in d) { verbinding = null; bewaar('verbinding', null); startToestel(); tekenAlles(); }
+  else if ('uitzicht' in d) { uitzicht = d.uitzicht || null; bewaar('uitzicht', uitzicht); zetUitzicht(); tekenInstellingen(); }
   else if (d.scherm) location.hash = d.scherm;
 });
 /* Kom je vroeger terug uit vakantie, dan stopt de vakantiestand op dat uur. Annuleer je, dan krijgt hij zijn oude einde terug. */
@@ -570,6 +581,27 @@ document.addEventListener('change', async e => {
   }
 });
 $('graden').addEventListener('input', tekenBesparing);
+
+/* Licht, donker of zoals je iPhone. De tweede kleur is die van de statusbalk. */
+function zetUitzicht() {
+  if (uitzicht) document.documentElement.dataset.theme = uitzicht; else delete document.documentElement.dataset.theme;
+  const [licht, donker] = document.querySelectorAll('meta[name=theme-color]');
+  licht.content = uitzicht === 'dark' ? '#17121b' : '#fbfafc';
+  donker.content = uitzicht === 'light' ? '#fbfafc' : '#17121b';
+}
+if (uitzicht) zetUitzicht();
+
+/* Buitentemperatuur: om de 10 minuten opnieuw vragen, en telkens als je de app opent. */
+const versBuiten = () => !!buiten && Date.now() - buiten.tijd < TE_OUD;
+let buitenGevraagd = 0;
+async function vraagBuiten() {
+  if (inVoorbeeld || document.hidden || Date.now() - buitenGevraagd < 10 * MINUUT) return;
+  buitenGevraagd = Date.now();
+  const nieuw = await haalBuiten();
+  if (!nieuw) return;
+  buiten = nieuw; bewaar('buiten', buiten); tekenNu();
+  if (!document.activeElement.closest('form')) tekenInstellingen();      // niet hertekenen terwijl je iets intypt
+}
 
 document.addEventListener('submit', e => {
   e.preventDefault();
@@ -620,9 +652,14 @@ function tekenAlles() {
 startToestel();
 addEventListener('hashchange', wissel);
 addEventListener('resize', () => { tekenNu.minuut = null; tekenNu(); tekenVerbruik(); });
-document.addEventListener('visibilitychange', () => { if (!document.hidden) toestel.tik(); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { toestel.tik(); vraagBuiten(); } });
 setInterval(() => { if (!document.hidden) toestel.tik(); }, 1000);
+setInterval(vraagBuiten, MINUUT);
+vraagBuiten();
 wissel();
+
+// Bewaar de app op je telefoon, zodat ze ook zonder internet opent (niet in de voorvertoning).
+if (!inVoorbeeld && 'serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 
 // Staat er een verbruik.json naast de app? Dan gebruiken we die.
 if (!verbruik) fetch('verbruik.json').then(r => r.ok ? r.json() : null).then(x => { if (x) { verbruik = keurVerbruik(x); tekenVerbruik(); } }).catch(() => {});

@@ -1,6 +1,10 @@
 /* ===== Kleuren: pas deze aan om de hele app een ander uitzicht te geven =====
    light-dark(licht, donker) kiest vanzelf mee met de stand van je iPhone.
    Per niveau is er een gewone tint en een zachte (-z) voor vlakken. */
+@font-face { font-family: "Albert Sans"; font-weight: 300; font-display: swap; src: url(lettertype/albert-sans-300.woff2) format("woff2"); }
+@font-face { font-family: "Albert Sans"; font-weight: 400; font-display: swap; src: url(lettertype/albert-sans-400.woff2) format("woff2"); }
+@font-face { font-family: "Albert Sans"; font-weight: 500; font-display: swap; src: url(lettertype/albert-sans-500.woff2) format("woff2"); }
+@font-face { font-family: "Albert Sans"; font-weight: 600; font-display: swap; src: url(lettertype/albert-sans-600.woff2) format("woff2"); }
 :root {
   color-scheme: light dark;
   --grond:     light-dark(#fbfafc, #17121b);
@@ -149,6 +153,7 @@ svg text { font-family: inherit; font-size: 13px; fill: var(--zacht); }
 .keuze { display: inline-flex; gap: 20px; margin-top: 32px; }
 .keuze button { min-height: 44px; padding: 0; font-size: 16px; color: var(--zacht); }
 .keuze [aria-pressed=true] { color: var(--inkt); font-weight: 500; box-shadow: inset 0 -1.5px var(--inkt); }
+.uitzicht { margin-top: 8px; }
 .gasgrafiek { display: block; width: 100%; height: 240px; margin-top: 16px; cursor: pointer; }
 .gaslezen { min-height: 46px; margin-top: 16px; }
 .besparing label { display: block; margin-top: 24px; }

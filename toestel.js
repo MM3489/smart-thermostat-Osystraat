@@ -3,7 +3,7 @@
    - MqttToestel: je echte ESP32, via een MQTT-broker.
    Allebei hebben ze dezelfde functies, dus de rest van de app merkt geen verschil. */
 
-const leegStatus = () => ({ t: null, rv: null, buiten: null, doel: null, reden: null, raamTot: 0,
+const leegStatus = () => ({ t: null, rv: null, doel: null, reden: null, raamTot: 0,
   opwarm: 1.5, afkoel: 0.7, rev: 0, tijd: 0, dag: [], sensor: null });
 
 /* ---------- Demo ---------- */
@@ -34,12 +34,12 @@ class DemoToestel {
     const s = this.status;
     this.simTijd += MINUUT;
     const uur = new Date(this.simTijd).getHours() + new Date(this.simTijd).getMinutes() / 60;
-    s.buiten = 4.5 + 3 * Math.cos((uur - 15) / 24 * 2 * Math.PI);
+    const buiten = 4.5 + 3 * Math.cos((uur - 15) / 24 * 2 * Math.PI);
     if (this.snelheid > 1) this.leefDag(uur);
     const r = bepaalDoel(w, this.simTijd, s);
     if (s.t < r.doel - 0.2) this.brandt = true;
     if (s.t > r.doel + 0.1) this.brandt = false;
-    const verlies = (s.t - s.buiten) * 0.04 * (s.raamTot > this.simTijd ? 3 : 1);
+    const verlies = (s.t - buiten) * 0.04 * (s.raamTot > this.simTijd ? 3 : 1);
     s.t += ((this.brandt ? 2.6 : 0) - verlies) / 60;
     s.rv += ((58 - (s.t - 15) * 2.4 + 3 * Math.sin(uur)) - s.rv) / 90;
     s.doel = r.doel; s.reden = r.reden; s.tijd = this.simTijd; s.rev = w.rev;

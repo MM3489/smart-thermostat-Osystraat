@@ -1,8 +1,8 @@
 /* sw.js: bewaart de app op je telefoon, zodat ze ook opent zonder internet.
    Eerst proberen we altijd het internet, zodat je meteen de nieuwste versie hebt.
    Lukt dat niet (of duurt het langer dan 3 seconden), dan komt de bewaarde versie. */
-const DOOS = 'stook-1';
-const BESTANDEN = ['./', 'index.html', 'stijl.css', 'logica.js', 'toestel.js', 'app.js', 'icoon.png', 'manifest.webmanifest',
+const DOOS = 'stook-3';
+const BESTANDEN = ['./', 'index.html', 'stijl.css', 'logica.js', 'toestel.js', 'weer.js', 'app.js', 'icoon.png', 'manifest.webmanifest',
   ...[300, 400, 500, 600].map(d => `lettertype/albert-sans-${d}.woff2`)];
 
 self.addEventListener('install', e => e.waitUntil(caches.open(DOOS).then(d => d.addAll(BESTANDEN)).then(() => self.skipWaiting())));
