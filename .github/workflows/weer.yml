@@ -1,0 +1,35 @@
+# Haalt twee keer per uur de buitentemperatuur op bij het KMI en bewaart ze in weer.json op de tak "weer".
+# Eerst Deurne (elk uur een meting), en als die ontbreekt Stabroek (elke 10 minuten).
+name: Buitentemperatuur van het KMI
+on:
+  schedule:
+    - cron: '13,43 * * * *'
+  workflow_dispatch:
+  push:
+    paths: ['.github/workflows/weer.yml']
+permissions:
+  contents: write
+jobs:
+  weer:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - env:
+          TOKEN: ${{ github.token }}
+        run: |
+          sinds=$(date -u -d '-150 minutes' +%Y-%m-%dT%H:%M:%SZ)
+          meting() {   # naam, laag, code, veld
+            curl -sSf --retry 2 -m 40 -G https://opendata.meteo.be/service/ows \
+              -d service=WFS -d version=2.0.0 -d request=GetFeature -d outputformat=application/json \
+              -d typenames="$2" --data-urlencode "cql_filter=code=$3 AND timestamp>='$sinds'" |
+            jq -ce --arg naam "$1" --arg veld "$4" \
+              '[.features[].properties | select(.[$veld] != null)] | max_by(.timestamp) | select(.) | {naam: $naam, tijd: .timestamp, t: .[$veld]}'
+          }
+          mkdir weer && cd weer
+          meting Deurne synop:synop_data 6450 temp > weer.json ||
+          meting Stabroek aws:aws_10min 6438 temp_dry_shelter_avg > weer.json ||
+          { echo 'Nu geen verse meting. De vorige blijft staan.'; exit 0; }
+          cat weer.json
+          git init -q -b weer && git add weer.json
+          git -c user.name=weer -c user.email=weer@users.noreply.github.com commit -qm "Meting van het KMI"
+          git push -qf "https://x-access-token:$TOKEN@github.com/$GITHUB_REPOSITORY" weer
