@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="nl-BE">
+<head>
+<meta charset="utf-8">
+<title>Stook</title>
+<meta name="claude:search" content="Verwarmingsapp voor op een iPhone: in één oogopslag de kamertemperatuur, de ingestelde temperatuur en wie er thuis is. Een glazen thermometer met een schuif om de temperatuur te kiezen, een weekprogramma, een daggrafiek en gasverbruik per maand. Rustig ontwerp met veel witruimte, licht en donker. Ook bekend als slimme thermostaat-app of thermostat dashboard.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<!-- Deze regels zorgen dat de pagina op je beginscherm als een echte app opent.
+     "default" zet de app netjes onder de statusbalk. Met "black-translucent" is de klok altijd wit
+     (onleesbaar op een lichte achtergrond), en telt iOS de notch bij sommige versies dubbel. -->
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Stook">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="format-detection" content="telephone=no">
+<meta name="theme-color" content="#f6f4f8" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#141017" media="(prefers-color-scheme: dark)">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icoon.png">
+<link rel="icon" href="icoon.png">
+<link rel="preload" href="lettertype/albert-sans-300.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="lettertype/albert-sans-400.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="stijl.css">
+<script>
+  /* Openingsbeeld: wat iOS toont terwijl de app start. Er is één beeld per schermmaat en per stand. */
+  for (const stand of ['light', 'dark']) {
+    const l = document.createElement('link');
+    l.rel = 'apple-touch-startup-image';
+    l.media = `(prefers-color-scheme: ${stand})`;
+    l.href = `start/${Math.min(screen.width, screen.height) * devicePixelRatio}x${Math.max(screen.width, screen.height) * devicePixelRatio}-${stand}.png`;
+    if (navigator.standalone !== undefined && Math.max(screen.width, screen.height) < 1000) document.head.append(l);   // alleen op een iPhone
+  }
+</script>
+</head>
+<body>
+<div class="bovenrand" aria-hidden="true"></div>
+
+<main>
+  <!-- ===== Scherm 1: Nu ===== -->
+  <section id="scherm-nu" class="scherm">
+    <header class="kop">
+      <h1>Woonkamer</h1>
+      <button id="bron" class="merk knopmerk" type="button"></button>
+      <button id="wiekop" class="wiekop" type="button"></button>
+    </header>
+
+    <!-- De thermometer. De vloeistof is hoe warm het nu is (--n), de schuif is wat je instelde (--p).
+         Allebei lopen ze van 0 (onderaan de schaal) tot 1 (bovenaan). -->
+    <div id="veld" class="veld">
+      <div class="standen">
+        <div>
+          <p class="label"><i class="sleutel nu" aria-hidden="true"></i>Nu in huis</p>
+          <p id="kamer" class="kamer">–</p>
+          <p id="bijkamer" class="bijkamer"><b></b><span></span></p>
+        </div>
+        <div>
+          <p class="label"><i class="sleutel doel" aria-hidden="true"></i>Ingesteld</p>
+          <p id="doeltekst" class="doeltekst"></p>
+          <div class="stappen">
+            <button id="min" type="button" aria-label="Halve graad lager"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h12"/></svg></button>
+            <button id="plus" type="button" aria-label="Halve graad hoger"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h12M12 6v12"/></svg></button>
+          </div>
+        </div>
+      </div>
+      <div class="thermometer">
+        <div id="schaal" class="schaal bereik" aria-hidden="true"></div>
+        <div class="buis" aria-hidden="true"><div class="binnen"><div class="bereik">
+          <div class="nogtegaan"></div>
+          <div class="vloeistof"></div>
+        </div></div></div>
+        <div class="bereik schuifbaan"><div class="peil">
+          <div id="doel" class="schuif" role="slider" tabindex="0" aria-label="Gewenste temperatuur" aria-orientation="vertical"></div>
+        </div></div>
+      </div>
+    </div>
+
+    <div class="inhoud">
+      <div id="kaart" class="kaart" aria-live="polite"></div>
+      <div id="acties" class="acties"></div>
+      <div id="voorstel" class="voorstel" hidden></div>
+
+      <h2 id="wietitel"></h2>
+      <div id="personen" class="groep"></div>
+
+      <h2>Lucht in de kamer<span class="merk demo">Demo</span></h2>
+      <div class="lucht"><p id="vochtgetal" class="getal"></p><p id="vochttekst" class="klein"></p></div>
+      <div class="vochtbalk" aria-hidden="true"><i id="vochtpunt"></i></div>
+      <div class="vochtschaal" aria-hidden="true"><span>droog</span><span>goed</span><span>vochtig</span></div>
+
+      <h2>Laatste 24 uur<span class="merk demo">Demo</span></h2>
+      <p class="uitlezen" id="daguitleg" aria-live="polite"></p>
+      <svg id="daggrafiek" class="daggrafiek" role="img" aria-label="Kamertemperatuur en ingestelde temperatuur van de laatste 24 uur"></svg>
+    </div>
+  </section>
+
+  <!-- ===== Scherm 2: Programma ===== -->
+  <section id="scherm-programma" class="scherm inhoud" hidden>
+    <h1 class="titel">Programma</h1>
+    <p id="programmazin" class="klein"></p>
+    <div id="week" class="week"></div>
+    <h2 id="dagnaam"></h2>
+    <div id="momenten" class="groep"></div>
+    <div class="rij" id="dagknoppen"></div>
+    <h2>Liever snel klaar?</h2>
+    <p class="klein">Beantwoord een paar vragen over je dag, dan maakt de app je weekprogramma.</p>
+    <div class="rij"><button class="knop" data-doe="vragen">Maak mijn programma</button></div>
+  </section>
+
+  <!-- ===== Scherm 3: Verbruik ===== -->
+  <section id="scherm-verbruik" class="scherm inhoud" hidden>
+    <h1 class="titel">Verbruik</h1>
+    <p class="klein">Gas, per maand. Niet live: de app kan je gasmeter niet uitlezen.</p>
+    <p id="verbruikkop" class="getal kopgetal"></p>
+    <p id="verbruikzin" class="klein"></p>
+    <div class="grafiekkop"><span id="gasmerk" class="merk"></span><div class="keuze" id="eenheid"></div></div>
+    <div id="gaslezen" class="gaslezen" aria-live="polite"></div>
+    <svg id="gasgrafiek" class="gasgrafiek" role="img" aria-label="Gasverbruik per maand, laatste twaalf maanden tegenover het jaar ervoor"></svg>
+    <p id="gasnoot" class="klein"></p>
+    <h2 id="weerkop">Lag het aan het weer?</h2>
+    <p id="weergetal" class="getal"></p>
+    <p id="weeruitleg" class="klein"></p>
+    <h2>Wat levert lager stoken op?<span class="merk">Schatting</span></h2>
+    <div class="besparing">
+      <p class="getal" id="bedrag"></p>
+      <label for="graden">Gemiddeld <span id="gradentekst"></span> lager</label>
+      <input id="graden" type="range" min="0.5" max="3" step="0.5" value="1">
+      <p class="klein" id="bedraguitleg"></p>
+    </div>
+  </section>
+
+  <!-- ===== Scherm 4: Instellingen ===== -->
+  <section id="scherm-instellingen" class="scherm inhoud" hidden></section>
+</main>
+
+<nav id="menu" aria-label="Schermen"></nav>
+
+<dialog id="blad" aria-labelledby="bladtitel" autofocus></dialog>
+<div id="melding" class="melding" role="status"></div>
+
+<script src="logica.js"></script>
+<script src="toestel.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
