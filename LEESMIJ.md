@@ -8,20 +8,12 @@
 | `toestel.js` | De nagebootste kamer en de verbinding met je ESP32 | Pas later nodig |
 | `app.js` | Schermen en knoppen | De teksten |
 | `index.html` | Het geraamte van de pagina | De naam "Woonkamer" |
-| `lettertype/` | Het lettertype, zodat het ook zonder internet klopt | Niets |
-| `icoon.png` en `start/` | Het icoon en wat je ziet terwijl de app opent, per iPhone-maat | Niets |
-| `sw.js` | Bewaart de app op je telefoon, zodat ze ook zonder internet opent | Voeg je een bestand toe, zet het dan in de lijst |
-| `manifest.webmanifest` | Zegt aan je telefoon dat dit een app is | De naam |
 | `verbruik.json` | Je gasverbruik per maand | **Zet dit niet op een openbare website.** Laad het in de app in via Instellingen |
 
 Uitproberen op je computer: dubbelklik op `index.html`.
 
 ## Zo lees je het beginscherm
-Het is een thermometer. De oranje vloeistof is hoe warm het **nu in huis** is, de witte schuif is wat je hebt **ingesteld**. Het lichte stuk ertussen moet het nog opwarmen. Je versleept de schuif of tikt op + en −. In de grafiek van de laatste 24 uur is oranje ook gemeten en de donkere lijn ingesteld.
-
-De kaart eronder zegt waarom die temperatuur geldt en tot wanneer. Een merkje met een stippellijn betekent dat iets verzonnen (Demo) of geschat is. Is je ESP32 gekoppeld, dan verdwijnen de Demo-merkjes vanzelf.
-
-"Ingesteld" is wat jij in de app vraagt. Draait iemand aan de knop van de Vaillant zelf, dan ziet de app dat niet.
+Het werkt als een thermometer. Het gekleurde vlak is hoe warm het **nu in huis** is, de lijn is wat je hebt **ingesteld**. Zit het vlak onder de lijn, dan moet het nog opwarmen. In de grafiek van de laatste 24 uur betekenen vlak en lijn hetzelfde.
 
 ## Wat de app zelf doet
 De regels staan in `bepaalDoel()` in `logica.js`. Als er meerdere gelden, wint de bovenste.
@@ -45,9 +37,8 @@ Je analoge meter wordt maar één keer per jaar afgelezen. De verdeling over de 
 "Lag het aan het weer?" vergelijkt je verwarming per graaddag, een maat voor hoe koud het buiten was. De graaddagen staan als `GRAADDAGEN` in `app.js` en komen van [Synergrid](https://www.synergrid.be/nl/documentencentrum/statistieken-gegevens/graaddagen). Vul elke maand het nieuwe cijfer aan. Reken op een paar procent onzekerheid.
 
 ## Als app op je iPhone
-1. Zet de bestanden en de mappen `lettertype` en `start` (zonder `verbruik.json`) in een GitHub-repository en zet GitHub Pages aan: Settings > Pages > branch `main`. Met een gratis GitHub-account moet die repository openbaar zijn. Er staan geen wachtwoorden in de code, dus dat kan.
+1. Zet de bestanden (zonder `verbruik.json`) in een GitHub-repository en zet GitHub Pages aan: Settings > Pages > branch `main`. Met een gratis GitHub-account moet die repository openbaar zijn. Er staan geen wachtwoorden in de code, dus dat kan.
 2. Open het adres in Safari en kies Deel > Zet op beginscherm. Laat "Open als webapp" aan staan.
-3. Had je Stook al op je beginscherm staan? Verwijder dat icoon en zet het opnieuw. Je iPhone onthoudt het icoon en de statusbalk van de eerste keer.
 
 Openbare code betekent niet dat iedereen je verwarming kan bedienen: zonder je MQTT-wachtwoord ziet een bezoeker alleen de demo.
 

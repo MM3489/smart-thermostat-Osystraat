@@ -19,7 +19,7 @@ class DemoToestel {
   herstart() {
     this.start = Date.now(); this.basis = this.start;
     this.status = { ...leegStatus(), t: 17.2, rv: 52, opwarm: 2 };
-    this.brandt = false; this.radiator = 0;      // radiator: hoeveel warmte hij nu geeft, in graden per uur
+    this.brandt = false;
     // Nagebootste sensoren: iedereen kwam vandaag thuis, en er bewoog net nog iemand.
     this.status.sensor = { personen: this.wens.personen.map((_, i) => ({ thuis: true, sinds: this.start - (3 + 1.7 * i) * UUR })), beweging: this.start - 4 * MINUUT, deur: 0 };
     // Speel de laatste 26 uur versneld af, zodat de grafiek van vandaag gevuld is.
@@ -37,12 +37,10 @@ class DemoToestel {
     s.buiten = 4.5 + 3 * Math.cos((uur - 15) / 24 * 2 * Math.PI);
     if (this.snelheid > 1) this.leefDag(uur);
     const r = bepaalDoel(w, this.simTijd, s);
-    if (s.t < r.doel - 0.15) this.brandt = true;
-    if (s.t > r.doel - 0.05) this.brandt = false;
+    if (s.t < r.doel - 0.2) this.brandt = true;
+    if (s.t > r.doel + 0.1) this.brandt = false;
     const verlies = (s.t - s.buiten) * 0.04 * (s.raamTot > this.simTijd ? 3 : 1);
-    // Een radiator wordt traag warm en blijft nog even nawarmen, zoals bij jullie thuis.
-    this.radiator += ((this.brandt ? 2.8 : 0) - this.radiator) / 12;
-    s.t += (this.radiator - verlies) / 60;
+    s.t += ((this.brandt ? 2.6 : 0) - verlies) / 60;
     s.rv += ((58 - (s.t - 15) * 2.4 + 3 * Math.sin(uur)) - s.rv) / 90;
     s.doel = r.doel; s.reden = r.reden; s.tijd = this.simTijd; s.rev = w.rev;
     if (this.simTijd % (10 * MINUUT) < MINUUT) {
