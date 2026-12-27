@@ -1,9 +1,10 @@
-# Haalt twee keer per uur de buitentemperatuur op bij het KMI en bewaart ze in weer.json op de tak "weer".
-# Eerst Deurne (elk uur een meting), en als die ontbreekt Stabroek (elke 10 minuten).
+# Haalt de buitentemperatuur op bij het KMI en bewaart ze in weer.json op de tak "weer".
+# Stabroek en Sint-Katelijne-Waver meten elke 10 minuten. Deurne ligt dichter, maar meet maar elk uur en komt later online.
+# We vragen GitHub om elke 10 minuten te lopen. GitHub slaat vaak rondes over, dus reken op minder.
 name: Buitentemperatuur van het KMI
 on:
   schedule:
-    - cron: '13,43 * * * *'
+    - cron: '4,14,24,34,44,54 * * * *'
   workflow_dispatch:
   push:
     paths: ['.github/workflows/weer.yml']
@@ -26,8 +27,9 @@ jobs:
               '[.features[].properties | select(.[$veld] != null)] | max_by(.timestamp) | select(.) | {naam: $naam, tijd: .timestamp, t: .[$veld]}'
           }
           mkdir weer && cd weer
-          meting Deurne synop:synop_data 6450 temp > weer.json ||
           meting Stabroek aws:aws_10min 6438 temp_dry_shelter_avg > weer.json ||
+          meting Sint-Katelijne-Waver aws:aws_10min 6439 temp_dry_shelter_avg > weer.json ||
+          meting Deurne synop:synop_data 6450 temp > weer.json ||
           { echo 'Nu geen verse meting. De vorige blijft staan.'; exit 0; }
           cat weer.json
           git init -q -b weer && git add weer.json
