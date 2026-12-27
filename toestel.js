@@ -1,6 +1,7 @@
 /* toestel.js: met wie praat de app?
    - DemoToestel: een nagebootste kamer, zodat je nu al alles kan uitproberen.
-   - MqttToestel: je echte ESP32, via een MQTT-broker.
+   - MqttToestel: je echte ESP32, via een MQTT-broker. Die broker houdt ook je instellingen bij,
+     zodat ze op al je toestellen gelijk zijn. Zolang er nog geen ESP32 is, toont hij de nagebootste kamer.
    Allebei hebben ze dezelfde functies, dus de rest van de app merkt geen verschil. */
 
 const leegStatus = () => ({ t: null, rv: null, doel: null, reden: null, raamTot: 0,
@@ -9,7 +10,7 @@ const leegStatus = () => ({ t: null, rv: null, doel: null, reden: null, raamTot:
 /* ---------- Demo ---------- */
 class DemoToestel {
   constructor(wens, bijNieuws) {
-    this.soort = 'demo'; this.wens = wens; this.bijNieuws = bijNieuws;
+    this.soort = 'demo'; this.demo = true; this.wens = wens; this.bijNieuws = bijNieuws;
     this.verbonden = true; this.online = true; this.fout = '';
     this.snelheid = 1;
     this.herstart();
@@ -75,7 +76,7 @@ class DemoToestel {
 
 /* ---------- Echt toestel via MQTT ----------
    MQTT werkt met "onderwerpen", een soort prikborden:
-   stook/wens    app -> ESP   wat jij instelt
+   stook/wens    app -> ESP   wat jij instelt (ook je andere toestellen lezen dit)
    stook/status  ESP -> app   wat de sensor meet
    stook/dag     ESP -> app   meetpunten van de laatste 24 uur
    stook/wie     ESP -> app   wie er thuis is, en de laatste beweging
@@ -85,13 +86,17 @@ const MQTT_BIBLIOTHEEK = 'https://cdn.jsdelivr.net/npm/mqtt@5.16.1/dist/mqtt.min
 const MQTT_HANDTEKENING = 'sha384-ilRYg/zm2XqUafLvBoGVk40UfNRnvUkYMy+e/JPo4YgsFR6X9Q3jYEkqFQXquX4r';
 
 class MqttToestel {
-  constructor(wens, bijNieuws, gegevens, bijWens) {
+  constructor(wens, bijNieuws, gegevens, bijWens, espGekend, bijEsp) {
     this.soort = 'mqtt'; this.wens = wens; this.bijNieuws = bijNieuws; this.bijWens = bijWens;
-    this.status = leegStatus(); this.verbonden = false; this.online = false; this.fout = '';
+    this.bijEsp = bijEsp;
+    this.kamer = espGekend ? null : new DemoToestel(wens, () => {});      // nagebootste kamer tot de ESP32 er is
+    this.status = this.kamer ? this.kamer.status : leegStatus(); this.verbonden = false; this.online = false; this.fout = '';
     this.gestopt = false; this.kreegWens = false;
+    this.onderweg = new Set();                 // eigen wijzigingen die nog niet terugkwamen van de broker
     this.begin(gegevens);
   }
   nu() { return Date.now(); }
+  get demo() { return !!this.kamer; }
   async begin({ adres, naam, wachtwoord }) {
     try {
       if (!window.mqtt) await new Promise((ok, mis) => {
@@ -108,10 +113,11 @@ class MqttToestel {
           this.verbonden = !err; this.fout = err ? 'De broker weigert de onderwerpen stook/…' : '';
           this.bijNieuws();
           // Heeft de broker nog geen instellingen? Zet dan die van deze telefoon klaar.
-          if (!err) setTimeout(() => { if (this.verbonden && !this.kreegWens) { this.kreegWens = true; this.stuur({ ...this.wens, hand: null, rev: Date.now() }); } }, 3000);
+          clearTimeout(this.wacht);
+          if (!err) this.wacht = setTimeout(() => { if (this.verbonden && !this.kreegWens) { this.kreegWens = true; this.stuur({ ...this.wens, hand: null, rev: Date.now() }); } }, 3000);
         });
       });
-      this.client.on('close', () => { this.verbonden = false; this.bijNieuws(); });
+      this.client.on('close', () => { this.valtWeg(); this.bijNieuws(); });
       this.client.on('error', e => {
         this.fout = /auth|not authorized|password/i.test(e.message) ? 'Gebruikersnaam of wachtwoord klopt niet.' : 'Verbinden lukt niet: ' + e.message;
         this.bijNieuws();
@@ -120,11 +126,17 @@ class MqttToestel {
     } catch (e) { this.fout = e.message; this.bijNieuws(); }
   }
   bericht(onderwerp, tekst) {
+    if (onderwerp !== 'stook/wens' && this.kamer) { this.kamer = null; this.status = leegStatus(); this.bijEsp(); }   // de echte ESP32 is er
     if (onderwerp === 'stook/online') { this.online = tekst === '1'; return this.bijNieuws(); }
     let x; try { x = JSON.parse(tekst); } catch { return; }          // kapot bericht: negeren
     const getal = v => (typeof v === 'number' && isFinite(v) ? v : null);
     if (onderwerp === 'stook/wens') {
-      this.wens = keurWens(x); this.kreegWens = true; this.bijWens(this.wens);
+      // De broker stuurt ook je eigen wijzigingen terug. Tik je snel na elkaar, dan tellen enkel de laatste.
+      this.onderweg.delete(x?.rev);
+      if (this.onderweg.size) return;
+      this.wens = keurWens(x); this.kreegWens = true;
+      if (this.kamer) this.kamer.wens = this.wens;
+      this.bijWens(this.wens);
     } else if (onderwerp === 'stook/status' && x) {
       Object.assign(this.status, { t: getal(x.t), rv: getal(x.rv), doel: getal(x.doel), rev: getal(x.rev) || 0,
         raamTot: getal(x.raamTot) || 0, opwarm: getal(x.opwarm) || 1.5, afkoel: getal(x.afkoel) || 0.7, tijd: getal(x.tijd) || 0, reden: String(x.reden || '') });
@@ -136,11 +148,16 @@ class MqttToestel {
     }
     this.bijNieuws();
   }
-  tik() { this.bijNieuws(); }
+  tik() { this.kamer?.tik(); this.bijNieuws(); }
+  // Na een pauze is de verbinding op een gsm vaak stilletjes dood. Dan beginnen we opnieuw.
+  wek() { if (this.client) { this.client.end(true); this.valtWeg(); this.client.reconnect(); this.bijNieuws(); } }
+  // Eerst weer de laatste instellingen lezen voor je iets kan wijzigen, anders overschrijf je een ander toestel.
+  valtWeg() { this.verbonden = false; this.kreegWens = false; this.onderweg.clear(); clearTimeout(this.wacht); }
   stuur(wens) {
     // Zonder verbinding niets bewaren: anders komt een oude wijziging uren later nog binnen.
     if (!this.verbonden || !this.kreegWens) return false;
-    this.wens = wens;
+    this.wens = wens; this.onderweg.add(wens.rev);
+    if (this.kamer) this.kamer.wens = wens;
     this.client.publish('stook/wens', JSON.stringify(wens), { qos: 1, retain: true });
     return true;
   }

@@ -27,7 +27,8 @@ function standaardWens() {
     aankomst: null,                           // { om, vakantieTot }: zo laat ben je thuis (knop Onderweg)
     leer: [],                                 // [{ blok, niveau, verschil }]: wanneer je zelf bijstuurde
     opties: { raam: true, voorverwarmen: true, uitloop: true, max: 22, wacht: 30 },   // wacht: minuten leeg voor het zakt
-    raamDicht: 0                              // wanneer je "Raam is dicht" tikte
+    raamDicht: 0,                             // wanneer je "Raam is dicht" tikte
+    gasprijs: 0.10                            // euro per kWh, alleen voor de schattingen in de app
   };
 }
 
@@ -63,6 +64,7 @@ function keurWens(x) {
   w.opties.wacht = getal(x.opties?.wacht, 0, 120, 30);
   w.opties.max = getal(x.opties?.max, 15, 25, 22);
   w.raamDicht = getal(x.raamDicht, 0, 1e15, 0);
+  w.gasprijs = getal(x.gasprijs, 0.01, 1, 0.10);
   return w;
 }
 

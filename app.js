@@ -14,9 +14,10 @@ const dagVan = ms => (new Date(ms).getDay() + 6) % 7;
 const bewaar = (k, v) => { try { localStorage.setItem('stook-' + k, JSON.stringify(v)); } catch {} };
 const haal = k => { try { return JSON.parse(localStorage.getItem('stook-' + k)); } catch { return null; } };
 
-let wens = keurWens(haal('wens'));
+const VERSIE = '27 december 2026';              // staat onderaan bij Instellingen
+
+let wens = keurWens({ gasprijs: haal('gasprijs'), ...haal('wens') });
 let verbinding = haal('verbinding');            // { adres, naam, wachtwoord } of null = demo
-let gasprijs = haal('gasprijs') || 0.10;        // euro per kWh
 let verbruik = haal('verbruik');                // [["2026-11", kWh, euro], ...]
 let eenheid = 'kwh', gekozenMaand = null, gekozenDag = dagVan(Date.now()), scherm = 'nu';
 let toestel;
@@ -32,9 +33,20 @@ if (navigator.standalone) navigator.storage?.persist?.().catch(() => {});
 function startToestel() {
   toestel?.stop();
   if (verbinding && !inVoorbeeld) {
-    toestel = new MqttToestel(wens, tekenNu, verbinding, nieuw => { wens = nieuw; bewaar('wens', wens); if (!$('blad').open) tekenAlles(); });
+    let toen = '';
+    toestel = new MqttToestel(wens, () => {
+      tekenNu();
+      const nu = [toestel?.verbonden, toestel?.fout, toestel?.online, toestel?.demo].join();
+      if (nu !== toen) { toen = nu; if (!tikt()) tekenInstellingen(); }       // verbinding veranderd
+    }, verbinding, nieuw => {
+      wens = nieuw; bewaar('wens', wens);
+      if (!$('blad').open && !tikt()) tekenAlles();
+    }, haal('esp'), () => bewaar('esp', true));
   } else toestel = new DemoToestel(wens, tekenNu);
 }
+
+/* Ben je iets aan het intypen? Dan hertekenen we dat scherm niet, anders ben je het kwijt. */
+const tikt = () => /INPUT|SELECT/.test(document.activeElement?.tagName) && !!document.activeElement.closest('form');
 
 /* Elke wijziging loopt hierlangs: kopie maken, aanpassen, versturen, bewaren. */
 function pasAan(verander, tekst) {
@@ -126,8 +138,8 @@ function statusTekst(t, doel, nu) {
 let vorigeKnoppen = '';
 function tekenNu() {
   const s = toestel.status, nu = toestel.nu(), r = bepaalDoel(wens, nu, meting()), doel = sleep ?? r.doel;
-  const demo = toestel.soort === 'demo';
-  const staat = demo ? (toestel.snelheid > 1 ? `Demo, ${klok(nu)}` : 'Demo') : !toestel.verbonden ? 'Verbinden…' : toestel.online ? 'Verbonden' : 'ESP offline';
+  const demo = toestel.demo;
+  const staat = !toestel.verbonden ? 'Verbinden…' : demo ? (toestel.snelheid > 1 ? `Demo, ${klok(nu)}` : 'Demo') : toestel.online ? 'Verbonden' : 'ESP offline';
   $('bron').textContent = staat + (versBuiten() ? `, buiten ${graad(buiten.t, 0)}` : '');
   if (scherm !== 'nu') return;
 
@@ -453,8 +465,8 @@ function tekenBesparing() {
   const totaal = jaar.reduce((s, r) => s + r[1], 0), basis = basisverbruik(jaar);
   const warmte = Math.max(0, totaal - 12 * basis), kwh = warmte * (1 - 0.93 ** gr);
   $('gradentekst').textContent = graad(gr);
-  $('bedrag').textContent = `Zo'n € ${getal(kwh * gasprijs)} per jaar`;
-  $('bedraguitleg').textContent = `Dat is ${getal(Math.round(kwh / 10) * 10)} kWh minder, met de vuistregel van 7% per graad en een gasprijs van € ${getal(gasprijs, 2)} per kWh. De graad moet dan wel het hele etmaal lager staan: alleen 's nachts lager levert minder op.`;
+  $('bedrag').textContent = `Zo'n € ${getal(kwh * wens.gasprijs)} per jaar`;
+  $('bedraguitleg').textContent = `Dat is ${getal(Math.round(kwh / 10) * 10)} kWh minder, met de vuistregel van 7% per graad en een gasprijs van € ${getal(wens.gasprijs, 2)} per kWh. De graad moet dan wel het hele etmaal lager staan: alleen 's nachts lager levert minder op.`;
 }
 
 /* ================= Scherm 4: Instellingen ================= */
@@ -481,23 +493,26 @@ function tekenInstellingen() {
     <h2>Uitzicht</h2>
     <div class="keuze uitzicht">${[['', 'Zoals iPhone'], ['light', 'Licht'], ['dark', 'Donker']].map(([k, t]) => `<button data-uitzicht="${k}" aria-pressed="${k === (uitzicht || '')}">${t}</button>`).join('')}</div>
     <h2>Buitentemperatuur</h2>
-    <p>${versBuiten() ? `${graad(buiten.t)} om ${klok(buiten.tijd)}` : inVoorbeeld ? 'Niet beschikbaar in deze voorvertoning.' : 'Nu geen verse meting.'}</p>
+    <p>${versBuiten() ? `${graad(buiten.t)} om ${klok(buiten.tijd)}` : inVoorbeeld ? 'Niet beschikbaar in deze voorvertoning.' : 'Nu geen verse meting. De app probeert het elke minuut opnieuw.'}</p>
     <p class="klein">${versBuiten() ? `Gemeten door het KMI in ${veilig(buiten.naam)}.` : 'De app gebruikt de metingen van het KMI.'}</p>
     <h2>Gas</h2>
-    ${teller('gasprijs', 'Gasprijs per kWh', 'Kijk op je laatste factuur', 0, '€ ' + getal(gasprijs, 2))}
+    ${teller('gasprijs', 'Gasprijs per kWh', 'Kijk op je laatste factuur', 0, '€ ' + getal(wens.gasprijs, 2))}
     <div class="rij"><button class="knop" data-inladen>Maandcijfers inladen</button>${haal('verbruik') ? '<button class="knop" data-wisverbruik>Ingeladen cijfers wissen</button>' : ''}</div>
     <input type="file" id="bestand" accept=".json,application/json" hidden>
-    <h2>Je thermostaat</h2>
-    ${toestel.soort === 'demo' ? `
-      <p>Je kijkt nu naar een nagebootste kamer. De metingen zijn verzonnen, ook wie er thuis is. De knoppen werken echt.</p>
-      <div class="rij"><button class="knop" data-snel="${toestel.snelheid > 1 ? 1 : 300}">${toestel.snelheid > 1 ? 'Terug naar gewone tijd' : 'Speel 5 minuten per seconde'}</button><button class="knop" data-raam>Zet een raam open</button><button class="knop" data-loop="${toestel.status.sensor.personen.some(p => p.thuis) ? 'weg' : 'thuis'}">${toestel.status.sensor.personen.some(p => p.thuis) ? 'Laat iedereen vertrekken' : 'Laat iedereen thuiskomen'}</button><button class="knop" data-beweging>Beweging in de living</button><button class="knop" data-leer>Doe alsof ik vaak bijstuur</button><button class="knop" data-reset>Alles terug naar begin</button></div>
-      ${inVoorbeeld ? '<p class="klein" style="margin-top:16px">Koppelen met je ESP32 kan niet in deze voorvertoning, wel als de app op je eigen webadres staat.</p>' : `
-      <form id="koppelen"><label for="adres">Adres van je MQTT-broker</label><input class="veldinvoer" id="adres" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="wss://…/mqtt" required>
+    <h2>Overal dezelfde instellingen</h2>
+    ${inVoorbeeld ? '<p>Dat kan niet in deze voorvertoning, wel op je eigen webadres.</p>' : toestel.soort === 'demo' ? `
+      <p>Koppel je gsm en je laptop aan hetzelfde online prikbord, een MQTT-broker. Begin met het toestel waarop alles juist staat, want de andere nemen dat over.</p>
+      <form id="koppelen"><label for="adres">Adres van je MQTT-broker</label><input class="veldinvoer" id="adres" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="….emqxsl.com" required>
         <label for="gebruiker">Gebruikersnaam</label><input class="veldinvoer" id="gebruiker" autocapitalize="off" autocorrect="off" autocomplete="username" required>
         <label for="wachtwoord">Wachtwoord</label><input class="veldinvoer" id="wachtwoord" type="password" autocomplete="current-password" required>
-        <button class="knop vol">Verbinden</button><p class="klein" style="margin-top:12px">Deze gegevens blijven op deze telefoon.</p></form>`}`
-    : `<p>${toestel.fout ? veilig(toestel.fout) : toestel.verbonden ? (toestel.online ? 'Verbonden met je ESP32.' : 'Verbonden met de broker, maar je ESP32 is offline.') : 'Bezig met verbinden.'}</p>
-      <div class="rij"><button class="knop" data-ontkoppel>Loskoppelen en demo tonen</button></div>`}`;
+        <button class="knop vol">Koppelen</button><p class="klein" style="margin-top:12px">Deze gegevens blijven op dit toestel.</p></form>`
+    : `<p>${toestel.fout && !toestel.verbonden ? veilig(toestel.fout) : toestel.verbonden ? 'Gekoppeld. Wat je hier aanpast, verandert ook op je andere gekoppelde toestellen.' : 'Bezig met verbinden.'}</p>
+      <div class="rij"><button class="knop" data-ontkoppel>Dit toestel loskoppelen</button></div>`}
+    <h2>Je thermostaat</h2>
+    ${!toestel.demo ? `<p>${!toestel.verbonden ? 'Geen verbinding.' : toestel.online ? 'Verbonden met je ESP32.' : 'Je ESP32 is offline.'}</p>`
+    : `<p>Je kijkt nu naar een nagebootste kamer. De metingen zijn verzonnen, ook wie er thuis is. De knoppen werken echt.</p>
+      ${toestel.soort === 'demo' ? `<div class="rij"><button class="knop" data-snel="${toestel.snelheid > 1 ? 1 : 300}">${toestel.snelheid > 1 ? 'Terug naar gewone tijd' : 'Speel 5 minuten per seconde'}</button><button class="knop" data-raam>Zet een raam open</button><button class="knop" data-loop="${toestel.status.sensor.personen.some(p => p.thuis) ? 'weg' : 'thuis'}">${toestel.status.sensor.personen.some(p => p.thuis) ? 'Laat iedereen vertrekken' : 'Laat iedereen thuiskomen'}</button><button class="knop" data-beweging>Beweging in de living</button><button class="knop" data-leer>Doe alsof ik vaak bijstuur</button><button class="knop" data-reset>Alles terug naar begin</button></div>` : ''}`}
+    <p class="klein" style="margin-top:48px">Versie van ${VERSIE}</p>`;
 }
 
 /* ================= Bediening ================= */
@@ -533,9 +548,9 @@ document.addEventListener('click', e => {
   else if (d.maand) { gekozenMaand = +d.maand; tekenVerbruik(); }
   else if (d.tel) {
     const [k, r] = d.tel.split(':');
-    if (k === 'gasprijs') { gasprijs = Math.max(.01, Math.round((gasprijs + r * .01) * 100) / 100); bewaar('gasprijs', gasprijs); return tekenInstellingen(); }
     pasAan(w => {
-      if (k === 'wacht') w.opties.wacht = Math.min(120, Math.max(0, w.opties.wacht + r * 15));
+      if (k === 'gasprijs') w.gasprijs = Math.min(1, Math.max(.01, Math.round((w.gasprijs + r * .01) * 100) / 100));
+      else if (k === 'wacht') w.opties.wacht = Math.min(120, Math.max(0, w.opties.wacht + r * 15));
       else if (k === 'max') w.opties.max = Math.min(25, Math.max(15, w.opties.max + r * STAP));
       else w.temps[k] = Math.min(w.opties.max, Math.max(VORSTVRIJ, w.temps[k] + r * STAP));
     });
@@ -554,7 +569,7 @@ document.addEventListener('click', e => {
   else if ('reset' in d) { pasAan(w => Object.assign(w, standaardWens()), 'Alles staat terug zoals in het begin'); toestel.herstart(); toestel.zetSnelheid(1); tekenAlles(); }
   else if ('inladen' in d) $('bestand').click();
   else if ('wisverbruik' in d) { try { localStorage.removeItem('stook-verbruik'); } catch {} verbruik = null; meld('Cijfers gewist'); tekenInstellingen(); }
-  else if ('ontkoppel' in d) { verbinding = null; bewaar('verbinding', null); startToestel(); tekenAlles(); }
+  else if ('ontkoppel' in d) { verbinding = null; bewaar('verbinding', null); bewaar('esp', false); startToestel(); tekenAlles(); }
   else if ('uitzicht' in d) { uitzicht = d.uitzicht || null; bewaar('uitzicht', uitzicht); zetUitzicht(); tekenInstellingen(); }
   else if (d.scherm) location.hash = d.scherm;
 });
@@ -598,9 +613,9 @@ async function vraagBuiten() {
   if (inVoorbeeld || document.hidden || Date.now() - buitenGevraagd < 10 * MINUUT) return;
   buitenGevraagd = Date.now();
   const nieuw = await haalBuiten();
-  if (!nieuw) return;
+  if (!nieuw) { buitenGevraagd = 0; return; }             // mislukt: binnen een minuut opnieuw
   buiten = nieuw; bewaar('buiten', buiten); tekenNu();
-  if (!document.activeElement.closest('form')) tekenInstellingen();      // niet hertekenen terwijl je iets intypt
+  if (!tikt()) tekenInstellingen();
 }
 
 document.addEventListener('submit', e => {
@@ -652,7 +667,15 @@ function tekenAlles() {
 startToestel();
 addEventListener('hashchange', wissel);
 addEventListener('resize', () => { tekenNu.minuut = null; tekenNu(); tekenVerbruik(); });
-document.addEventListener('visibilitychange', () => { if (!document.hidden) { toestel.tik(); vraagBuiten(); } });
+/* Open je de app opnieuw? Na een half uur laden we alles opnieuw, zodat je altijd de nieuwste versie hebt. */
+let verborgen = 0;
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) { verborgen = Date.now(); return; }
+  const weg = Date.now() - verborgen;
+  if (verborgen && weg > 30 * MINUUT) return location.reload();
+  if (verborgen && weg > 10000) toestel.wek?.();
+  toestel.tik(); vraagBuiten();
+});
 setInterval(() => { if (!document.hidden) toestel.tik(); }, 1000);
 setInterval(vraagBuiten, MINUUT);
 vraagBuiten();
