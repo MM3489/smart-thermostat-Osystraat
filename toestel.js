@@ -81,12 +81,14 @@ class DemoToestel {
    stook/dag     ESP -> app   meetpunten van de laatste 24 uur
    stook/wie     ESP -> app   wie er thuis is, en de laatste beweging
    stook/online  ESP -> app   "1" of "0"
+   stook/buiten  app -> app   laatste buitentemperatuur van het KMI
    Alles wordt "retained" verstuurd: de broker bewaart telkens het laatste bericht. */
 const MQTT_BIBLIOTHEEK = 'https://cdn.jsdelivr.net/npm/mqtt@5.16.1/dist/mqtt.min.js';
 const MQTT_HANDTEKENING = 'sha384-ilRYg/zm2XqUafLvBoGVk40UfNRnvUkYMy+e/JPo4YgsFR6X9Q3jYEkqFQXquX4r';
 
 class MqttToestel {
-  constructor(wens, bijNieuws, gegevens, bijWens, espGekend, bijEsp) {
+  constructor(wens, bijNieuws, gegevens, bijWens, espGekend, bijEsp, bijBuiten) {
+    this.bijBuiten = bijBuiten;
     this.soort = 'mqtt'; this.wens = wens; this.bijNieuws = bijNieuws; this.bijWens = bijWens;
     this.bijEsp = bijEsp;
     this.kamer = espGekend ? null : new DemoToestel(wens, () => {});      // nagebootste kamer tot de ESP32 er is
@@ -109,8 +111,9 @@ class MqttToestel {
       const url = adres.includes('://') ? adres : `wss://${adres.replace(/[:/].*$/, '')}:8084/mqtt`;
       this.client = mqtt.connect(url, { username: naam, password: wachtwoord, reconnectPeriod: 4000, connectTimeout: 10000 });
       this.client.on('connect', () => {
-        this.client.subscribe(['stook/wens', 'stook/status', 'stook/dag', 'stook/wie', 'stook/online'], { qos: 1 }, err => {
+        this.client.subscribe(['stook/wens', 'stook/status', 'stook/dag', 'stook/wie', 'stook/online', 'stook/buiten'], { qos: 1 }, err => {
           this.verbonden = !err; this.fout = err ? 'De broker weigert de onderwerpen stook/…' : '';
+          if (!err && this.buiten) this.deelBuiten(this.buiten);
           this.bijNieuws();
           // Heeft de broker nog geen instellingen? Zet dan die van deze telefoon klaar.
           clearTimeout(this.wacht);
@@ -128,6 +131,7 @@ class MqttToestel {
     } catch (e) { this.fout = e.message; this.bijNieuws(); }
   }
   bericht(onderwerp, tekst) {
+    if (onderwerp === 'stook/buiten') { try { this.bijBuiten(JSON.parse(tekst)); } catch {} return; }
     if (onderwerp !== 'stook/wens' && this.kamer) { this.kamer = null; this.status = leegStatus(); this.bijEsp(); }   // de echte ESP32 is er
     if (onderwerp === 'stook/online') { this.online = tekst === '1'; return this.bijNieuws(); }
     let x; try { x = JSON.parse(tekst); } catch { return; }          // kapot bericht: negeren
@@ -163,5 +167,7 @@ class MqttToestel {
     this.client.publish('stook/wens', JSON.stringify(wens), { qos: 1, retain: true });
     return true;
   }
+  // Buitentemperatuur van het KMI doorgeven aan je andere toestellen. Nog niet verbonden? Dan straks.
+  deelBuiten(m) { this.buiten = m; if (this.verbonden) this.client.publish('stook/buiten', JSON.stringify(m), { qos: 1, retain: true }); }
   stop() { this.gestopt = true; this.client?.end(true); }
 }

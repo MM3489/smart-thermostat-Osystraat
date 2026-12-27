@@ -14,7 +14,7 @@ const dagVan = ms => (new Date(ms).getDay() + 6) % 7;
 const bewaar = (k, v) => { try { localStorage.setItem('stook-' + k, JSON.stringify(v)); } catch {} };
 const haal = k => { try { return JSON.parse(localStorage.getItem('stook-' + k)); } catch { return null; } };
 
-const VERSIE = '27 december 2026, met slot';              // staat onderaan bij Instellingen
+const VERSIE = '27 december 2026, 10:30';              // staat onderaan bij Instellingen
 
 let wens = keurWens({ gasprijs: haal('gasprijs'), ...haal('wens') });
 let verbinding = haal('verbinding');            // { adres, naam, wachtwoord } of null = nog geen code
@@ -45,7 +45,7 @@ function startToestel() {
       if (toestel !== dit) return;
       wens = nieuw; bewaar('wens', wens);
       if (!$('blad').open && !tikt()) tekenAlles();
-    }, haal('esp'), () => bewaar('esp', true));
+    }, haal('esp'), () => bewaar('esp', true), m => { if (toestel === dit) zetBuiten(keurBuiten(m)); });
   } else toestel = new DemoToestel(wens, tekenNu);
 }
 
@@ -517,7 +517,7 @@ function tekenInstellingen() {
     <div class="keuze uitzicht">${[['', 'Zoals iPhone'], ['light', 'Licht'], ['dark', 'Donker']].map(([k, t]) => `<button data-uitzicht="${k}" aria-pressed="${k === (uitzicht || '')}">${t}</button>`).join('')}</div>
     <h2>Buitentemperatuur</h2>
     <p>${versBuiten() ? `${graad(buiten.t)} om ${klok(buiten.tijd)}` : inVoorbeeld ? 'Niet beschikbaar in deze voorvertoning.' : 'Nu geen verse meting. De app probeert het elke minuut opnieuw.'}</p>
-    <p class="klein">${versBuiten() ? `Gemeten door het KMI in ${veilig(buiten.naam)}.` : 'De app gebruikt de metingen van het KMI.'}</p>
+    <p class="klein">${versBuiten() ? `Gemeten door het KMI in ${veilig(buiten.naam)}.` : `De app gebruikt de metingen van het KMI.${weerFout ? ` Laatste poging: ${veilig(weerFout)}.` : ''}`}</p>
     <h2>Gas</h2>
     ${teller('gasprijs', 'Gasprijs per kWh', 'Kijk op je laatste factuur', 0, '€ ' + getal(wens.gasprijs, 2))}
     <div class="rij"><button class="knop" data-inladen>Maandcijfers inladen</button>${haal('verbruik') ? '<button class="knop" data-wisverbruik>Ingeladen cijfers wissen</button>' : ''}</div>
@@ -631,8 +631,13 @@ async function vraagBuiten() {
   if (inVoorbeeld || document.hidden || Date.now() - buitenGevraagd < 10 * MINUUT) return;
   buitenGevraagd = Date.now();
   const nieuw = await haalBuiten();
-  if (!nieuw) { buitenGevraagd = 0; return; }             // mislukt: binnen een minuut opnieuw
-  buiten = nieuw; bewaar('buiten', buiten); tekenNu();
+  if (!nieuw) { buitenGevraagd = 0; if (!tikt()) tekenInstellingen(); return; }      // mislukt: binnen een minuut opnieuw
+  zetBuiten(nieuw);
+  toestel.deelBuiten?.(nieuw);                              // zo krijgen je andere toestellen ze ook
+}
+function zetBuiten(m) {
+  if (!m || m.tijd > Date.now() + 10 * MINUUT || (buiten && m.tijd < buiten.tijd)) return;
+  buiten = m; bewaar('buiten', buiten); tekenNu();
   if (!tikt()) tekenInstellingen();
 }
 

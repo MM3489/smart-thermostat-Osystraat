@@ -1,7 +1,7 @@
 /* sw.js: bewaart de app op je telefoon, zodat ze ook opent zonder internet.
    Eerst proberen we altijd het internet, zodat je meteen de nieuwste versie hebt.
    Lukt dat niet (of duurt het langer dan 3 seconden), dan komt de bewaarde versie. */
-const DOOS = 'stook-5';
+const DOOS = 'stook-6';
 const BESTANDEN = ['./', 'index.html', 'stijl.css', 'logica.js', 'toestel.js', 'weer.js', 'broker.js', 'app.js', 'icoon.png', 'manifest.webmanifest',
   ...[300, 400, 500, 600].map(d => `lettertype/albert-sans-${d}.woff2`)];
 
@@ -15,7 +15,7 @@ self.addEventListener('fetch', e => {
   e.respondWith((async () => {
     const doos = await caches.open(DOOS);
     const bewaard = await doos.match(e.request, { ignoreSearch: true });
-    const vers = fetch(e.request, { cache: 'no-cache' }).then(r => { if (r.ok) doos.put(e.request, r.clone()); return r; });
+    const vers = fetch(e.request, { cache: 'no-cache' }).then(r => { if (r.ok) doos.put(e.request, r.clone()); else if (bewaard) throw r.status; return r; });
     if (!bewaard) return vers;
     const teTraag = new Promise(ok => setTimeout(() => ok(bewaard), 3000));
     return Promise.race([vers.catch(() => bewaard), teTraag]);
