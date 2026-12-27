@@ -23,6 +23,17 @@
 </head>
 <body>
 
+<!-- ===== Het slot: enkel op een toestel dat je code nog niet kent ===== -->
+<form id="slot" class="slot" hidden>
+  <h1 class="titel">Stook</h1>
+  <p>Geef je code in. Dit toestel onthoudt ze, dus dat moet maar één keer.</p>
+  <input type="text" autocomplete="username" value="stook" hidden>
+  <label for="code">Code</label>
+  <input class="veldinvoer" id="code" type="password" autocomplete="current-password" required>
+  <p id="slotfout" class="slotfout" role="alert"></p>
+  <button id="slotknop" class="knop vol">Openen</button>
+</form>
+
 <main>
   <!-- ===== Scherm 1: Nu =====
        Werkt als een thermometer: het gekleurde vlak is hoe warm het nu is, de lijn is wat je instelde.
@@ -123,6 +134,7 @@
 <script src="logica.js"></script>
 <script src="toestel.js"></script>
 <script src="weer.js"></script>
+<script src="broker.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

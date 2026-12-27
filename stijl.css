@@ -170,6 +170,13 @@ form legend { font-weight: 500; padding: 0; }
 form label.instel { display: grid; margin: 8px 0 0; font-size: 17px; color: inherit; }
 form label { display: block; font-size: 15px; color: var(--zacht); margin: 16px 0 6px; }
 form .knop { margin-top: 24px; }
+
+/* ===== Het slot ===== */
+.slot { max-width: 400px; margin: 0 auto; padding: calc(22svh + env(safe-area-inset-top)) var(--kant) 40px; }
+.slot label { margin-top: 32px; }
+.slotfout { min-height: 24px; margin-top: 8px; font-size: 15px; text-wrap: pretty; }
+.slot .knop { margin-top: 8px; }
+.opslot > main, .opslot > nav { display: none; }
 form + .keus { margin-top: 24px; }
 #scherm-instellingen .rij { margin-top: 16px; }
 #scherm-instellingen .titel + h2 { margin-top: 32px; }

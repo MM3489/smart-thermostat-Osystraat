@@ -14,10 +14,11 @@ const dagVan = ms => (new Date(ms).getDay() + 6) % 7;
 const bewaar = (k, v) => { try { localStorage.setItem('stook-' + k, JSON.stringify(v)); } catch {} };
 const haal = k => { try { return JSON.parse(localStorage.getItem('stook-' + k)); } catch { return null; } };
 
-const VERSIE = '27 december 2026';              // staat onderaan bij Instellingen
+const VERSIE = '27 december 2026, met slot';              // staat onderaan bij Instellingen
 
 let wens = keurWens({ gasprijs: haal('gasprijs'), ...haal('wens') });
-let verbinding = haal('verbinding');            // { adres, naam, wachtwoord } of null = demo
+let verbinding = haal('verbinding');            // { adres, naam, wachtwoord } of null = nog geen code
+if (verbinding && BROKER.adres) Object.assign(verbinding, BROKER);
 let verbruik = haal('verbruik');                // [["2026-11", kWh, euro], ...]
 let eenheid = 'kwh', gekozenMaand = null, gekozenDag = dagVan(Date.now()), scherm = 'nu';
 let toestel;
@@ -31,18 +32,40 @@ const inVoorbeeld = !!window.claude || /claude/.test(location.hostname);
 if (navigator.standalone) navigator.storage?.persist?.().catch(() => {});
 
 function startToestel() {
-  toestel?.stop();
+  const oud = toestel; toestel = null; oud?.stop();
   if (verbinding && !inVoorbeeld) {
     let toen = '';
-    toestel = new MqttToestel(wens, () => {
+    let dit;
+    dit = toestel = new MqttToestel(wens, () => {
+      if (!dit || toestel !== dit) return;       // nieuws van een vorige verbinding telt niet meer
+      const nu = [toestel.verbonden, toestel.fout, toestel.online, toestel.demo].join();
+      if (nu !== toen) { toen = nu; bijVerbinding(); }
       tekenNu();
-      const nu = [toestel?.verbonden, toestel?.fout, toestel?.online, toestel?.demo].join();
-      if (nu !== toen) { toen = nu; if (!tikt()) tekenInstellingen(); }       // verbinding veranderd
     }, verbinding, nieuw => {
+      if (toestel !== dit) return;
       wens = nieuw; bewaar('wens', wens);
       if (!$('blad').open && !tikt()) tekenAlles();
     }, haal('esp'), () => bewaar('esp', true));
   } else toestel = new DemoToestel(wens, tekenNu);
+}
+
+/* ---------- Het slot ----------
+   De code zelf staat nergens in deze bestanden: de broker kijkt na of ze klopt. Zonder juiste code krijgt
+   een toestel dus geen instellingen te zien en kan het niets aanpassen, ook niet als iemand dit scherm omzeilt. */
+const MIN_CODE = 10;
+const opSlot = () => !$('slot').hidden;
+function zetSlot(dicht, tekst = '') {
+  $('slot').hidden = !dicht; document.body.classList.toggle('opslot', dicht);
+  $('slotfout').textContent = tekst; $('slotknop').disabled = false;
+}
+function bijVerbinding() {
+  if (toestel.geweigerd) {                       // foute code, of je hebt ze intussen veranderd bij EMQX
+    verbinding = null; bewaar('verbinding', null);
+    if (BROKER.adres) zetSlot(true, opSlot() ? toestel.fout : 'Je code is veranderd. Geef de nieuwe in.'); else startToestel();
+  } else if (opSlot() && toestel.verbonden) {
+    bewaar('verbinding', verbinding); $('code').value = ''; zetSlot(false); wissel();
+  } else if (opSlot() && toestel.fout) zetSlot(true, toestel.fout);
+  if (!tikt()) tekenInstellingen();
 }
 
 /* Ben je iets aan het intypen? Dan hertekenen we dat scherm niet, anders ben je het kwijt. */
@@ -500,14 +523,9 @@ function tekenInstellingen() {
     <div class="rij"><button class="knop" data-inladen>Maandcijfers inladen</button>${haal('verbruik') ? '<button class="knop" data-wisverbruik>Ingeladen cijfers wissen</button>' : ''}</div>
     <input type="file" id="bestand" accept=".json,application/json" hidden>
     <h2>Overal dezelfde instellingen</h2>
-    ${inVoorbeeld ? '<p>Dat kan niet in deze voorvertoning, wel op je eigen webadres.</p>' : toestel.soort === 'demo' ? `
-      <p>Koppel je gsm en je laptop aan hetzelfde online prikbord, een MQTT-broker. Begin met het toestel waarop alles juist staat, want de andere nemen dat over.</p>
-      <form id="koppelen"><label for="adres">Adres van je MQTT-broker</label><input class="veldinvoer" id="adres" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="….emqxsl.com" required>
-        <label for="gebruiker">Gebruikersnaam</label><input class="veldinvoer" id="gebruiker" autocapitalize="off" autocorrect="off" autocomplete="username" required>
-        <label for="wachtwoord">Wachtwoord</label><input class="veldinvoer" id="wachtwoord" type="password" autocomplete="current-password" required>
-        <button class="knop vol">Koppelen</button><p class="klein" style="margin-top:12px">Deze gegevens blijven op dit toestel.</p></form>`
-    : `<p>${toestel.fout && !toestel.verbonden ? veilig(toestel.fout) : toestel.verbonden ? 'Gekoppeld. Wat je hier aanpast, verandert ook op je andere gekoppelde toestellen.' : 'Bezig met verbinden.'}</p>
-      <div class="rij"><button class="knop" data-ontkoppel>Dit toestel loskoppelen</button></div>`}
+    ${inVoorbeeld ? '<p>Dat kan niet in deze voorvertoning, wel op je eigen webadres.</p>' : toestel.soort === 'demo' ? '<p>Nog niet ingesteld. Vul het adres van je broker in het bestand broker.js in. Daarna vraagt de site op elk toestel één keer je code, en delen al je toestellen dezelfde instellingen.</p>'
+    : `<p>${toestel.verbonden ? 'Gekoppeld. Wat je hier aanpast, verandert ook op je andere toestellen.' : veilig(toestel.fout) || 'Bezig met verbinden.'}</p>
+      <div class="rij"><button class="knop" data-ontkoppel>Dit toestel vergrendelen</button></div>`}
     <h2>Je thermostaat</h2>
     ${!toestel.demo ? `<p>${!toestel.verbonden ? 'Geen verbinding.' : toestel.online ? 'Verbonden met je ESP32.' : 'Je ESP32 is offline.'}</p>`
     : `<p>Je kijkt nu naar een nagebootste kamer. De metingen zijn verzonnen, ook wie er thuis is. De knoppen werken echt.</p>
@@ -569,7 +587,7 @@ document.addEventListener('click', e => {
   else if ('reset' in d) { pasAan(w => Object.assign(w, standaardWens()), 'Alles staat terug zoals in het begin'); toestel.herstart(); toestel.zetSnelheid(1); tekenAlles(); }
   else if ('inladen' in d) $('bestand').click();
   else if ('wisverbruik' in d) { try { localStorage.removeItem('stook-verbruik'); } catch {} verbruik = null; meld('Cijfers gewist'); tekenInstellingen(); }
-  else if ('ontkoppel' in d) { verbinding = null; bewaar('verbinding', null); bewaar('esp', false); startToestel(); tekenAlles(); }
+  else if ('ontkoppel' in d) { verbinding = null; bewaar('verbinding', null); bewaar('esp', false); startToestel(); if (BROKER.adres) zetSlot(true); tekenAlles(); }
   else if ('uitzicht' in d) { uitzicht = d.uitzicht || null; bewaar('uitzicht', uitzicht); zetUitzicht(); tekenInstellingen(); }
   else if (d.scherm) location.hash = d.scherm;
 });
@@ -637,9 +655,12 @@ document.addEventListener('submit', e => {
     if (tot <= van) return meld('Je terugkomst moet na je vertrek liggen.');
     sluit(); pasAan(w => { w.vakantie = { van, tot }; w.hand = null; }, 'Vakantie ingesteld');
   }
-  if (e.target.id === 'koppelen') {
-    verbinding = { adres: $('adres').value.trim(), naam: $('gebruiker').value.trim(), wachtwoord: $('wachtwoord').value };
-    bewaar('verbinding', verbinding); startToestel(); tekenAlles(); meld('Bezig met verbinden');
+  if (e.target.id === 'slot') {
+    const code = $('code').value.trim();
+    // Een korte code is te raden door ze allemaal te proberen.
+    if (code.length < MIN_CODE) return zetSlot(true, `Je code moet minstens ${MIN_CODE} tekens lang zijn. Is ze korter, verander ze dan bij EMQX.`);
+    $('slotfout').textContent = 'Even nakijken…'; $('slotknop').disabled = true;
+    verbinding = { ...BROKER, wachtwoord: code }; startToestel();
   }
 });
 
@@ -665,6 +686,7 @@ function tekenAlles() {
 }
 
 startToestel();
+if (BROKER.adres && !verbinding && !inVoorbeeld) zetSlot(true);
 addEventListener('hashchange', wissel);
 addEventListener('resize', () => { tekenNu.minuut = null; tekenNu(); tekenVerbruik(); });
 /* Open je de app opnieuw? Na een half uur laden we alles opnieuw, zodat je altijd de nieuwste versie hebt. */

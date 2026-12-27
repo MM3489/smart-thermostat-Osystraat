@@ -91,7 +91,7 @@ class MqttToestel {
     this.bijEsp = bijEsp;
     this.kamer = espGekend ? null : new DemoToestel(wens, () => {});      // nagebootste kamer tot de ESP32 er is
     this.status = this.kamer ? this.kamer.status : leegStatus(); this.verbonden = false; this.online = false; this.fout = '';
-    this.gestopt = false; this.kreegWens = false;
+    this.gestopt = false; this.geweigerd = false; this.kreegWens = false;
     this.onderweg = new Set();                 // eigen wijzigingen die nog niet terugkwamen van de broker
     this.begin(gegevens);
   }
@@ -117,9 +117,11 @@ class MqttToestel {
           if (!err) this.wacht = setTimeout(() => { if (this.verbonden && !this.kreegWens) { this.kreegWens = true; this.stuur({ ...this.wens, hand: null, rev: Date.now() }); } }, 3000);
         });
       });
-      this.client.on('close', () => { this.valtWeg(); this.bijNieuws(); });
+      this.client.on('close', () => { this.valtWeg(); if (!this.gestopt) this.fout ||= 'Verbinden lukt niet. Heb je internet?'; this.bijNieuws(); });
       this.client.on('error', e => {
-        this.fout = /auth|not authorized|password/i.test(e.message) ? 'Gebruikersnaam of wachtwoord klopt niet.' : 'Verbinden lukt niet: ' + e.message;
+        this.geweigerd = /auth|password/i.test(e.message);
+        this.fout = this.geweigerd ? 'Die code klopt niet.' : 'Verbinden lukt niet. Heb je internet?';
+        if (this.geweigerd) this.stop();                 // foute code: niet blijven proberen
         this.bijNieuws();
       });
       this.client.on('message', (onderwerp, data) => this.bericht(onderwerp, data.toString()));
