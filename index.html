@@ -12,8 +12,8 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="theme-color" content="#fbfafc" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#17121b" media="(prefers-color-scheme: dark)">
-<link rel="apple-touch-icon" href="icoon.png">
-<link rel="icon" href="icoon.png">
+<link rel="apple-touch-icon" href="icoon-blauw.png">
+<link rel="icon" href="icoon-blauw.png">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="stylesheet" href="stijl.css">
 <script>
@@ -107,6 +107,7 @@
   <section id="scherm-verbruik" class="scherm inhoud" hidden>
     <h1 class="titel" id="verbruikkop"></h1>
     <p id="verbruikzin" class="klein"></p>
+    <div id="gasmeting"></div>
     <div class="keuze" id="eenheid"></div>
     <svg id="gasgrafiek" class="gasgrafiek" role="img" aria-label="Gasverbruik per maand, laatste twaalf maanden tegenover het jaar ervoor"></svg>
     <p id="gaslezen" class="klein gaslezen" aria-live="polite"></p>
@@ -133,6 +134,7 @@
 
 <script src="logica.js"></script>
 <script src="toestel.js"></script>
+<script src="gas.js"></script>
 <script src="weer.js"></script>
 <script src="broker.js"></script>
 <script src="app.js"></script>

@@ -8,5 +8,5 @@
   "orientation": "portrait",
   "background_color": "#fbfafc",
   "theme_color": "#fbfafc",
-  "icons": [{ "src": "icoon.png", "sizes": "512x512", "type": "image/png" }]
+  "icons": [{ "src": "icoon-blauw.png", "sizes": "512x512", "type": "image/png" }]
 }

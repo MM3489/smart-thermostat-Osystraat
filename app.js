@@ -14,7 +14,7 @@ const dagVan = ms => (new Date(ms).getDay() + 6) % 7;
 const bewaar = (k, v) => { try { localStorage.setItem('stook-' + k, JSON.stringify(v)); } catch {} };
 const haal = k => { try { return JSON.parse(localStorage.getItem('stook-' + k)); } catch { return null; } };
 
-const VERSIE = '27 december 2026, 10:30';              // staat onderaan bij Instellingen
+const VERSIE = '30 december 2026, 13:35';              // staat onderaan bij Instellingen
 
 let wens = keurWens({ gasprijs: haal('gasprijs'), ...haal('wens') });
 let verbinding = haal('verbinding');            // { adres, naam, wachtwoord } of null = nog geen code
@@ -22,6 +22,8 @@ if (verbinding && BROKER.adres) Object.assign(verbinding, BROKER);
 let verbruik = haal('verbruik');                // [["2026-11", kWh, euro], ...]
 let eenheid = 'kwh', gekozenMaand = null, gekozenDag = dagVan(Date.now()), scherm = 'nu';
 let toestel;
+let gas = haal('gas') || {};                    // { '2026-12-30': 1230 }: liter per dag uit de kelder, zie gas.js
+let gasNieuw = haal('gasnieuw'), gasGestuurd = 0;    // nog niet doorgegeven aan je andere toestellen
 let buiten = haal('buiten');                    // { t, tijd, naam } van het KMI, zie weer.js
 let uitzicht = haal('uitzicht');                // 'light', 'dark' of null = volgt je iPhone
 
@@ -45,7 +47,8 @@ function startToestel() {
       if (toestel !== dit) return;
       wens = nieuw; bewaar('wens', wens);
       if (!$('blad').open && !tikt()) tekenAlles();
-    }, haal('esp'), () => bewaar('esp', true), m => { if (toestel === dit) zetBuiten(keurBuiten(m)); });
+    }, haal('esp'), () => bewaar('esp', true), m => { if (toestel === dit) zetBuiten(keurBuiten(m)); },
+      g => { if (toestel === dit) kreegGas(g); });
   } else toestel = new DemoToestel(wens, tekenNu);
 }
 
@@ -435,6 +438,7 @@ function gasdata() {
 
 function tekenVerbruik() {
   if (scherm !== 'verbruik') return;
+  tekenGasmeting();
   const { eigen, rijen } = gasdata(), nieuw = rijen.slice(-12), oud = rijen.slice(-24, -12), kol = eenheid === 'kwh' ? 1 : 2;
   const som = r => r.reduce((t, x) => t + x[1], 0), verschil = (a, b) => Math.round((a / b - 1) * 100);
   const pct = verschil(som(nieuw), som(oud)), meer = p => (p === 0 ? 'evenveel' : `${Math.abs(p)}% ${p > 0 ? 'meer' : 'minder'}`);
@@ -520,8 +524,8 @@ function tekenInstellingen() {
     <p class="klein">${versBuiten() ? `Gemeten door het KMI in ${veilig(buiten.naam)}.` : `De app gebruikt de metingen van het KMI.${weerFout ? ` Laatste poging: ${veilig(weerFout)}.` : ''}`}</p>
     <h2>Gas</h2>
     ${teller('gasprijs', 'Gasprijs per kWh', 'Kijk op je laatste factuur', 0, '€ ' + getal(wens.gasprijs, 2))}
-    <div class="rij"><button class="knop" data-inladen>Maandcijfers inladen</button>${haal('verbruik') ? '<button class="knop" data-wisverbruik>Ingeladen cijfers wissen</button>' : ''}</div>
-    <input type="file" id="bestand" accept=".json,application/json" hidden>
+    <div class="rij"><button class="knop" data-inladen>Maandcijfers inladen</button>${haal('verbruik') ? '<button class="knop" data-wisverbruik>Ingeladen cijfers wissen</button>' : ''}${Object.keys(gas).length ? '<button class="knop" data-wisgas>Metingen uit de kelder wissen</button>' : ''}</div>
+    <input type="file" id="bestand" accept=".json,.txt,application/json,text/plain" hidden>
     <h2>Overal dezelfde instellingen</h2>
     ${inVoorbeeld ? '<p>Dat kan niet in deze voorvertoning, wel op je eigen webadres.</p>' : toestel.soort === 'demo' ? '<p>Nog niet ingesteld. Vul het adres van je broker in het bestand broker.js in. Daarna vraagt de site op elk toestel één keer je code, en delen al je toestellen dezelfde instellingen.</p>'
     : `<p>${toestel.verbonden ? 'Gekoppeld. Wat je hier aanpast, verandert ook op je andere toestellen.' : veilig(toestel.fout) || 'Bezig met verbinden.'}</p>
@@ -587,6 +591,7 @@ document.addEventListener('click', e => {
   else if ('reset' in d) { pasAan(w => Object.assign(w, standaardWens()), 'Alles staat terug zoals in het begin'); toestel.herstart(); toestel.zetSnelheid(1); tekenAlles(); }
   else if ('inladen' in d) $('bestand').click();
   else if ('wisverbruik' in d) { try { localStorage.removeItem('stook-verbruik'); } catch {} verbruik = null; meld('Cijfers gewist'); tekenInstellingen(); }
+  else if ('wisgas' in d) { wisGas(); tekenInstellingen(); }
   else if ('ontkoppel' in d) { verbinding = null; bewaar('verbinding', null); bewaar('esp', false); startToestel(); if (BROKER.adres) zetSlot(true); tekenAlles(); }
   else if ('uitzicht' in d) { uitzicht = d.uitzicht || null; bewaar('uitzicht', uitzicht); zetUitzicht(); tekenInstellingen(); }
   else if (d.scherm) location.hash = d.scherm;
@@ -609,7 +614,9 @@ document.addEventListener('change', async e => {
   else if (d.niveau) wijzigDag(x => { x[d.niveau][1] = e.target.value; });
   else if (d.optie) pasAan(w => { w.opties[d.optie] = e.target.checked; });
   else if (e.target.id === 'bestand' && e.target.files[0]) {
-    try { verbruik = keurVerbruik(JSON.parse(await e.target.files[0].text())); bewaar('verbruik', verbruik); meld(`${verbruik.length} maanden ingeladen`); tekenInstellingen(); }
+    const tekst = (await e.target.files[0].text()).trim(); e.target.value = '';
+    if (leesGas(tekst)) return neemGas(leesGas(tekst));           // gas.txt uit de kelder
+    try { verbruik = keurVerbruik(JSON.parse(tekst)); bewaar('verbruik', verbruik); meld(`${verbruik.length} maanden ingeladen`); tekenInstellingen(); }
     catch { meld('Dat bestand klopt niet. Er zijn minstens 24 maanden nodig, zoals in verbruik.json.'); }
   }
 });
@@ -678,6 +685,11 @@ function keurVerbruik(x) {
 const SCHERMEN = { nu: 'Nu', programma: 'Programma', verbruik: 'Verbruik', instellingen: 'Instellingen' };
 function toon(naam) { if (location.hash.slice(1) !== naam) location.hash = naam; else wissel(); }
 function wissel() {
+  if (location.hash.startsWith('#gas=')) {        // je komt van de pagina van de gasteller in de kelder
+    const g = leesGas(location.hash.slice(5));
+    history.replaceState(null, '', '#verbruik');
+    if (g) neemGas(g); else meld('Die gasmetingen kon ik niet lezen.');
+  }
   const n = location.hash.slice(1), vorig = scherm;
   scherm = SCHERMEN[n] ? n : 'nu';
   for (const k in SCHERMEN) $('scherm-' + k).hidden = k !== scherm;
@@ -703,7 +715,7 @@ document.addEventListener('visibilitychange', () => {
   if (verborgen && weg > 10000) toestel.wek?.();
   toestel.tik(); vraagBuiten();
 });
-setInterval(() => { if (!document.hidden) toestel.tik(); }, 1000);
+setInterval(() => { if (!document.hidden) { toestel.tik(); deelGas(); } }, 1000);
 setInterval(vraagBuiten, MINUUT);
 vraagBuiten();
 wissel();

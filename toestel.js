@@ -87,8 +87,8 @@ const MQTT_BIBLIOTHEEK = 'https://cdn.jsdelivr.net/npm/mqtt@5.16.1/dist/mqtt.min
 const MQTT_HANDTEKENING = 'sha384-ilRYg/zm2XqUafLvBoGVk40UfNRnvUkYMy+e/JPo4YgsFR6X9Q3jYEkqFQXquX4r';
 
 class MqttToestel {
-  constructor(wens, bijNieuws, gegevens, bijWens, espGekend, bijEsp, bijBuiten) {
-    this.bijBuiten = bijBuiten;
+  constructor(wens, bijNieuws, gegevens, bijWens, espGekend, bijEsp, bijBuiten, bijGas) {
+    this.bijBuiten = bijBuiten; this.bijGas = bijGas;
     this.soort = 'mqtt'; this.wens = wens; this.bijNieuws = bijNieuws; this.bijWens = bijWens;
     this.bijEsp = bijEsp;
     this.kamer = espGekend ? null : new DemoToestel(wens, () => {});      // nagebootste kamer tot de ESP32 er is
@@ -111,7 +111,7 @@ class MqttToestel {
       const url = adres.includes('://') ? adres : `wss://${adres.replace(/[:/].*$/, '')}:8084/mqtt`;
       this.client = mqtt.connect(url, { username: naam, password: wachtwoord, reconnectPeriod: 4000, connectTimeout: 10000 });
       this.client.on('connect', () => {
-        this.client.subscribe(['stook/wens', 'stook/status', 'stook/dag', 'stook/wie', 'stook/online', 'stook/buiten'], { qos: 1 }, err => {
+        this.client.subscribe(['stook/wens', 'stook/status', 'stook/dag', 'stook/wie', 'stook/online', 'stook/buiten', 'stook/gas'], { qos: 1 }, err => {
           this.verbonden = !err; this.fout = err ? 'De broker weigert de onderwerpen stook/…' : '';
           if (!err && this.buiten) this.deelBuiten(this.buiten);
           this.bijNieuws();
@@ -132,6 +132,7 @@ class MqttToestel {
   }
   bericht(onderwerp, tekst) {
     if (onderwerp === 'stook/buiten') { try { this.bijBuiten(JSON.parse(tekst)); } catch {} return; }
+    if (onderwerp === 'stook/gas') { try { this.bijGas(JSON.parse(tekst)); } catch {} return; }
     if (onderwerp !== 'stook/wens' && this.kamer) { this.kamer = null; this.status = leegStatus(); this.bijEsp(); }   // de echte ESP32 is er
     if (onderwerp === 'stook/online') { this.online = tekst === '1'; return this.bijNieuws(); }
     let x; try { x = JSON.parse(tekst); } catch { return; }          // kapot bericht: negeren
@@ -169,5 +170,11 @@ class MqttToestel {
   }
   // Buitentemperatuur van het KMI doorgeven aan je andere toestellen. Nog niet verbonden? Dan straks.
   deelBuiten(m) { this.buiten = m; if (this.verbonden) this.client.publish('stook/buiten', JSON.stringify(m), { qos: 1, retain: true }); }
+  // Gasmetingen uit de kelder. Pas als de instellingen binnen zijn, zodat we eerst zien wat er al stond.
+  deelGas(g) {
+    if (!this.verbonden || !this.kreegWens) return false;
+    this.client.publish('stook/gas', JSON.stringify(g), { qos: 1, retain: true });
+    return true;
+  }
   stop() { this.gestopt = true; this.client?.end(true); }
 }
